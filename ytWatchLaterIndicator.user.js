@@ -2,7 +2,7 @@
 // @name         YouTube Watch Later Indicator
 // @namespace    https://github.com/f1amy/yt-watch-later-indicator
 // @homepageURL  https://github.com/f1amy/yt-watch-later-indicator
-// @version      1.2.2
+// @version      1.2.3
 // @description  Marks thumbnails of videos already in your Watch Later playlist, and brings back a one-click "Watch later" button on thumbnail hover.
 // @author       F1amy
 // @downloadURL  https://raw.githubusercontent.com/f1amy/yt-watch-later-indicator/main/ytWatchLaterIndicator.user.js
@@ -557,6 +557,8 @@
   // so we badge the thumbnail and not the title/avatar/other links.
   function looksLikeThumbnail(a) {
     if (a.classList.contains('ytLockupMetadataViewModelTitle')) return false;
+    // The inline preview's link holds just a player (no image once the video is loaded).
+    if (a.classList.contains('ytdVideoPreviewMediaContainerLink')) return true;
     // Chapter ("key moments") thumbnails in search results link to the same video.
     if (a.closest('ytd-macro-markers-list-item-renderer')) return false;
     // A link wrapping a whole row (e.g. the playlist panel next to the player) that contains
@@ -663,7 +665,10 @@
     b.addEventListener('click', e => {
       e.preventDefault();
       e.stopPropagation();
-      const id = b.dataset.videoId;
+      // From the link's current href: the preview reuses its link (and button) for the next
+      // video, and dataset.videoId catches up only on the next scan.
+      const a = b.parentElement;
+      const id = (a && getVideoId(a.getAttribute('href'))) || b.dataset.videoId;
       if (id && !b.classList.contains('wl-btn--busy')) toggleWatchLater(b, id);
     });
     return b;
@@ -710,7 +715,9 @@
     }
     a.dataset.wlHref = href || '';
     a.dataset.wlState = desired ? '1' : '0';
-    if ((showBadge || button) && getComputedStyle(a).position === 'static') a.style.position = 'relative';
+    // The inline preview's link is 0px tall and its player is positioned against an outer box:
+    // making the link `relative` collapses the player to 0px, and the preview can't be clicked.
+    if ((showBadge || button) && !a.closest('ytd-video-preview') && getComputedStyle(a).position === 'static') a.style.position = 'relative';
     if (showBadge) {
       let b = badgeOf(a);
       if (!b) { b = buildBadge(); a.appendChild(b); }
@@ -794,8 +801,11 @@
         'background:rgba(0,0,0,.6);cursor:pointer;' +
         'opacity:0;pointer-events:none;transition:opacity .15s,background-color .15s;' +
       '}' +
-      // (The preview only plays while a card is hovered, so its button shows whenever it's active.)
-      ':is(' + CARDS + '):hover .wl-btn,a:hover > .wl-btn,ytd-video-preview[active] .wl-btn,.wl-btn:focus-visible{opacity:1;pointer-events:auto;}' +
+      // The inline preview covers the hovered card from outside it (so the card loses :hover):
+      // its own button shows while it's hovered or active (`active` attribute, or since late 2026
+      // the ytdVideoPreviewActive class).
+      ':is(' + CARDS + '):hover .wl-btn,a:hover > .wl-btn,' +
+      'ytd-video-preview:is(:hover,[active],.ytdVideoPreviewActive) .wl-btn,.wl-btn:focus-visible{opacity:1;pointer-events:auto;}' +
       '.wl-btn:hover{background:rgba(0,0,0,.85);}' +
       '.wl-btn svg{width:20px;height:20px;fill:#fff;}' +
       '.wl-btn .wl-btn-on,.wl-btn--on .wl-btn-add{display:none;}' +
