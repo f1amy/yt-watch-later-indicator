@@ -848,7 +848,17 @@
     ensureWatchLater(false);
 
     // New cards, and recycled ones (YouTube swaps the href on existing nodes as you scroll).
-    const mo = new MutationObserver(() => scheduleMark());
+    // A link whose href changed is updated at once, before the next paint: the inline preview
+    // reuses one link for every video, and waiting for the scan showed the previous video's
+    // badge and button state on the next one for a moment.
+    const mo = new MutationObserver(muts => {
+      for (const m of muts) {
+        const a = m.target;
+        if (m.type === 'attributes' && a.tagName === 'A' &&
+            ('wlHref' in a.dataset || (a.matches(ANCHOR_SEL) && looksLikeThumbnail(a)))) processAnchor(a);
+      }
+      scheduleMark();
+    });
     mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
 
     // YouTube is a SPA: re-check on navigation and data updates.
